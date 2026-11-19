@@ -40,7 +40,7 @@
   /* ---------------- state ---------------- */
   const state = {
     view: 'shoot', shots: store.get('shots', 3), filter: store.get('filter', 'none'),
-    timer: store.get('timer', COUNT_TO_DEFAULT), paper: store.get('paper', 'white'),
+    timer: store.get('timer', COUNT_TO_DEFAULT), paper: store.get('paper', 'white'), frame: store.get('frame', 'hearts'),
     busy: false, picking: true, library: [], selected: [], session: [], urls: {}, fileStamp: '', camErr: null
   };
   let lang = store.get('lang', 'th');
@@ -58,7 +58,7 @@
     $$('.lang button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
     if (state.camErr) $('#camMsg').textContent = t(state.camErr);
     if (!$('#dlGif').disabled) $('#dlGif').textContent = t('dlGif');
-    renderMemes(); renderFilters(); updatePreview();
+    renderMemes(); renderFilters(); renderFrames(); updatePreview();
   }
   $$('.lang button').forEach(b => b.onclick = () => { lang = b.dataset.lang; store.set('lang', lang); applyLang(); });
 
@@ -316,6 +316,75 @@
     ctx.font = `500 ${18 * k}px "Space Grotesk", sans-serif`;
     ctx.fillText(today(), W - pad, y + h / 2);
   }
+  /* ---------- กรอบลายน่ารัก: ลายพื้นหลัง + สติกเกอร์ทับขอบรูป ---------- */
+  const FRAME_STYLES = ['none', 'dots', 'gingham', 'hearts', 'stars', 'flowers', 'clouds'];
+  const FC = ['#FF8FB1', '#FFD76A', '#9CCBFF', '#B9A6FF', '#8EDDB5'];   // สีของลายและสติกเกอร์
+  const FRAME_KIND = {   // สติกเกอร์ที่ใช้ในแต่ละกรอบ (เพิ่ม/เปลี่ยนได้)
+    dots: ['sparkle'], gingham: ['bow', 'heart'], hearts: ['heart'],
+    stars: ['star', 'sparkle'], flowers: ['flower'], clouds: ['cloud', 'sparkle']
+  };
+  const frameInk = () => state.paper === 'dark' ? '#FFFFFF' : INK;
+
+  function sticker(ctx, kind, x, y, s, rot, color, outline) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = color; ctx.strokeStyle = frameInk(); ctx.lineWidth = Math.max(2, s * .07); ctx.lineJoin = 'round';
+    const h = s / 2;
+    ctx.beginPath();
+    if (kind === 'heart') {
+      ctx.moveTo(0, h * .7); ctx.bezierCurveTo(-h * 1.3, -h * .2, -h * .5, -h * 1.1, 0, -h * .35);
+      ctx.bezierCurveTo(h * .5, -h * 1.1, h * 1.3, -h * .2, 0, h * .7);
+    } else if (kind === 'star') {
+      for (let i = 0; i < 10; i++) { const r = i % 2 ? h * .45 : h, a = -Math.PI / 2 + i * Math.PI / 5; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+    } else if (kind === 'sparkle') {
+      const q = h * 1.05;
+      ctx.moveTo(0, -q); ctx.quadraticCurveTo(0, 0, q, 0); ctx.quadraticCurveTo(0, 0, 0, q);
+      ctx.quadraticCurveTo(0, 0, -q, 0); ctx.quadraticCurveTo(0, 0, 0, -q);
+    } else if (kind === 'cloud') {
+      ctx.moveTo(-s * .4, s * .2); ctx.bezierCurveTo(-s * .65, s * .2, -s * .65, -s * .15, -s * .35, -s * .12);
+      ctx.bezierCurveTo(-s * .3, -s * .4, s * .1, -s * .45, s * .15, -s * .15);
+      ctx.bezierCurveTo(s * .4, -s * .25, s * .65, -s * .05, s * .45, s * .2); ctx.closePath();
+    } else if (kind === 'bow') {
+      ctx.moveTo(0, 0); ctx.lineTo(-h, -h * .62); ctx.lineTo(-h, h * .62); ctx.lineTo(0, 0);
+      ctx.lineTo(h, -h * .62); ctx.lineTo(h, h * .62); ctx.closePath();
+    } else if (kind === 'flower') {
+      for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5 - Math.PI / 2; ctx.moveTo(Math.cos(a) * h * .5 + h * .45, Math.sin(a) * h * .5); ctx.arc(Math.cos(a) * h * .5, Math.sin(a) * h * .5, h * .45, 0, 7); }
+    }
+    ctx.fill(); if (outline) ctx.stroke();
+    if (kind === 'bow' || kind === 'flower') {   // จุดกลาง (ปมโบว์ / เกสร)
+      ctx.beginPath(); ctx.arc(0, 0, kind === 'bow' ? h * .26 : h * .3, 0, 7);
+      ctx.fillStyle = kind === 'bow' ? color : '#FFF4B8'; ctx.fill(); if (outline) ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawFrameBg(ctx, W, H, k) {
+    const f = state.frame; if (f === 'none') return;
+    ctx.save();
+    if (f === 'gingham') {
+      ctx.globalAlpha = .22; ctx.fillStyle = FC[0];
+      for (let x = 0; x < W; x += 56 * k) ctx.fillRect(x, 0, 28 * k, H);
+      for (let y = 0; y < H; y += 56 * k) ctx.fillRect(0, y, W, 28 * k);
+    } else {
+      ctx.globalAlpha = .6;
+      const step = (f === 'dots' ? 30 : 62) * k;
+      let i = 0;
+      for (let y = step / 2, r = 0; y < H + step; y += step, r++) {
+        for (let x = (r % 2 ? step / 2 : 0); x < W + step; x += step, i++) {
+          const col = FC[i % FC.length], rot = Math.sin(i * 12.9898) * .5;
+          if (f === 'dots') { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 5 * k, 0, 7); ctx.fill(); }
+          else sticker(ctx, FRAME_KIND[f][i % FRAME_KIND[f].length], x, y, 22 * k, rot, col, false);
+        }
+      }
+    }
+    ctx.restore();
+  }
+  function drawFrameOver(ctx, W, H, k, gapYs) {
+    const f = state.frame; if (f === 'none') return;
+    const kinds = FRAME_KIND[f], s = 64 * k, m = 28 * k;
+    const pts = [[m, m, 1.15], [W - m, m, 1.15], [W / 2, H - 34 * k, 1.05]];
+    gapYs.forEach((y, i) => pts.push([i % 2 ? W - m * .6 : m * .6, y, .9]));
+    pts.forEach((p, i) => sticker(ctx, kinds[i % kinds.length], p[0], p[1], s * p[2], (i % 2 ? 1 : -1) * .3, FC[i % FC.length], true));
+  }
+
   // layout: แถบเดียว (เฉพาะรูปเรา) หรือ สองคอลัมน์ (มีม | เรา)
   function layout(duo, W, pad, gap, foot) {
     const cw = duo ? (W - pad * 2 - gap) / 2 : W - pad * 2;
@@ -329,24 +398,29 @@
   }
   function renderStrip() {
     const duo = state.session.some(r => r.meme), n = state.session.length;
-    const L = layout(duo, duo ? 1000 : 600, 24, duo ? 12 : 14, 80);
+    const L = layout(duo, duo ? 1000 : 600, state.frame === 'none' ? 24 : 40, duo ? 12 : 14, state.frame === 'none' ? 80 : 96);
     const H = L.pad + n * L.ch + (n - 1) * L.gap + L.foot;
     const c = document.createElement('canvas'); c.width = L.W; c.height = H;
     const ctx = c.getContext('2d'), f = FILTERS[state.filter];
     ctx.fillStyle = PAPERS[state.paper]; ctx.fillRect(0, 0, L.W, H);
+    const k = duo ? 1.1 : 1;
+    drawFrameBg(ctx, L.W, H, k);
     state.session.forEach((row, i) => drawRow(ctx, L, row, L.pad + i * (L.ch + L.gap), f, 6));
     footer(ctx, L.W, H - L.foot, L.foot, L.pad, 1);
+    drawFrameOver(ctx, L.W, H, k, state.session.slice(1).map((_, i) => L.pad + (i + 1) * (L.ch + L.gap) - L.gap / 2));
     return c;
   }
   function makeGif() {
     const duo = state.session.some(r => r.meme);
-    const L = layout(duo, duo ? 640 : 480, 12, 8, 44), H = L.pad + L.ch + L.foot;
+    const L = layout(duo, duo ? 640 : 480, state.frame === 'none' ? 12 : 22, 8, state.frame === 'none' ? 44 : 54), H = L.pad + L.ch + L.foot;
     const c = document.createElement('canvas'); c.width = L.W; c.height = H;
     const ctx = c.getContext('2d', { willReadFrequently: true }), f = FILTERS[state.filter], frames = [];
     state.session.forEach(row => {
       ctx.fillStyle = PAPERS[state.paper]; ctx.fillRect(0, 0, L.W, H);
+      drawFrameBg(ctx, L.W, H, .6);
       drawRow(ctx, L, row, L.pad, f, 4);
       footer(ctx, L.W, L.pad + L.ch, L.foot, L.pad, .62);
+      drawFrameOver(ctx, L.W, H, .6, []);
       frames.push(ctx.getImageData(0, 0, L.W, H).data.slice());
     });
     return encodeGIF(frames, L.W, H, 70);
@@ -381,7 +455,7 @@
   async function openResult() {
     state.fileStamp = stamp();
     if (document.fonts) await document.fonts.ready;
-    renderFilters(); renderPapers(); show('result'); tone(784, .15); setTimeout(() => tone(1175, .2), 120);
+    renderFilters(); renderFrames(); renderPapers(); show('result'); tone(784, .15); setTimeout(() => tone(1175, .2), 120);
     await refreshOutputs();
   }
   function download(url, name) { if (!url) return; const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
@@ -402,6 +476,15 @@
     if (state.busy) return;
     state.timer = +b.dataset.v; store.set('timer', state.timer); renderTimer(); tone(660, .06);
   });
+  function renderFrames() {
+    const box = $('#frames'); box.innerHTML = '';
+    FRAME_STYLES.forEach(k => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t('frames')[k];
+      b.classList.toggle('on', k === state.frame);
+      b.onclick = () => { state.frame = k; store.set('frame', k); renderFrames(); refreshOutputs(); tone(1175, .05); };
+      box.appendChild(b);
+    });
+  }
   function renderPapers() {
     const box = $('#papers'); box.innerHTML = '';
     Object.entries(PAPERS).forEach(([k, c]) => {

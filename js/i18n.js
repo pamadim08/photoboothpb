@@ -1,7 +1,8 @@
 /* ข้อความทั้งหมดบนเว็บ — แก้คำพูดได้ที่นี่ */
 window.I18N = {
   th: {
-    tag: 'ยิ้มหน่อย ♡', shots: 'จำนวนช็อต', timer: 'นับถอยหลัง', paper: 'สีกรอบ',
+    tag: 'ยิ้มหน่อย ♡', shots: 'จำนวนช็อต', timer: 'นับถอยหลัง', paper: 'สีพื้น', frameLabel: 'ลายกรอบ',
+    frames: { none: 'เรียบ', dots: 'จุดๆ', gingham: 'ตาราง', hearts: 'หัวใจ', stars: 'ดาว', flowers: 'ดอกไม้', clouds: 'เมฆ' },
     hint: 'นับ 1 2 3 แล้วถ่ายอัตโนมัติ · กด <kbd>Space</kbd> ก็ได้',
     openCam: 'เปิดกล้อง',
     camAsk: 'กดอนุญาตให้ใช้กล้องก่อนนะ',
@@ -19,7 +20,8 @@ window.I18N = {
     filters: { none: 'ปกติ', soft: 'นุ่ม', warm: 'อุ่น', sepia: 'ซีเปีย', mono: 'ขาวดำ', cool: 'ฟ้า' }
   },
   en: {
-    tag: 'say cheese ♡', shots: 'Shots', timer: 'Timer', paper: 'Frame color',
+    tag: 'say cheese ♡', shots: 'Shots', timer: 'Timer', paper: 'Background', frameLabel: 'Frame style',
+    frames: { none: 'Plain', dots: 'Dots', gingham: 'Gingham', hearts: 'Hearts', stars: 'Stars', flowers: 'Flowers', clouds: 'Clouds' },
     hint: 'Counts 1 2 3, then snaps · or press <kbd>Space</kbd>',
     openCam: 'Open camera',
     camAsk: 'Please allow camera access',
