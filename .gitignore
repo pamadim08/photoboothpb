@@ -1,0 +1,11 @@
+# รูปมีมส่วนตัว — ไม่ส่งขึ้น GitHub (ส่วนใหญ่เป็นรูปที่มีลิขสิทธิ์)
+memes/*
+!memes/list.example.js
+
+# ตั้งค่าของ Claude Code
+.claude/
+
+# ไฟล์ระบบ
+.DS_Store
+Thumbs.db
+desktop.ini
