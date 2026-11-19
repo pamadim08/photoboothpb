@@ -601,7 +601,7 @@
   function renderStickerGrid() {
     const g = $('#stickerGrid'); g.innerHTML = '';
     const up = document.createElement('button'); up.type = 'button'; up.className = 'stk add';
-    up.innerHTML = `<b>+</b><span>PNG</span>`; up.onclick = () => $('#stickerFile').click();
+    up.innerHTML = `<b>+</b><span>${t('add')}</span>`; up.onclick = () => $('#stickerFile').click();
     g.appendChild(up);
     uploadItems.concat(builtinItems).forEach(it => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'stk';
@@ -617,7 +617,7 @@
   }
   $('#stickerFile').onchange = async e => {
     const files = [...e.target.files]; e.target.value = '';
-    const png = files.filter(f => f.type === 'image/png'), bad = files.length - png.length;
+    const png = files.filter(f => f.type.startsWith('image/')), bad = files.length - png.length;
     $('#stickerHint').textContent = bad ? t('pngOnly') : '';
     let removed = 0, kept = 0;
     for (const f of png) {

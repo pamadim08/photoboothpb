@@ -3,7 +3,7 @@ window.I18N = {
   th: {
     tag: 'ยิ้มหน่อย ♡', shots: 'จำนวนช็อต', timer: 'นับถอยหลัง', paper: 'สีพื้น', frameLabel: 'ลายกรอบ',
     stickerLabel: 'สติกเกอร์ & คำน่ารัก', stickerHint: 'แตะเพื่อเพิ่ม · ลากย้ายบนรูป · ล้อเมาส์ย่อขยาย', stDel: 'ลบ',
-    pngOnly: 'ใช้ไฟล์ PNG เท่านั้นนะ (ไฟล์อื่นถูกข้ามไป)',
+    pngOnly: 'ข้ามไฟล์ที่ไม่ใช่รูปภาพ',
     bgRemoved: 'ลบพื้นหลังเรียบๆ และใส่ขอบขาวให้แล้ว ✓', bgKept: 'พื้นหลังซับซ้อนเกินจะลบอัตโนมัติ ใส่ขอบขาวรอบรูปให้แทน (ตัดพื้นหลังมาก่อนจะสวยที่สุด)',
     linkLabel: 'QR มุมขวาล่าง (ลิงก์ YouTube / Spotify หรือข้อความ)',
     linkPh: 'วางลิงก์หรือพิมพ์ข้อความ แล้ว QR จะขึ้นให้', linkTooLong: 'ข้อความยาวเกินไปสำหรับ QR (ไม่เกินราว 270 ตัวอักษร)',
@@ -27,7 +27,7 @@ window.I18N = {
   en: {
     tag: 'say cheese ♡', shots: 'Shots', timer: 'Timer', paper: 'Background', frameLabel: 'Frame style',
     stickerLabel: 'Stickers & phrases', stickerHint: 'Tap to add · drag on the photo · scroll to resize', stDel: 'Delete',
-    pngOnly: 'PNG files only (other files were skipped)',
+    pngOnly: 'Skipped files that are not images',
     bgRemoved: 'Plain background removed and a white border added ✓', bgKept: "Background too busy to remove automatically, so a white border was added around the image (a pre-cut PNG looks best)",
     linkLabel: 'QR in the bottom-right corner (YouTube / Spotify link or any text)',
     linkPh: 'Paste a link or type text and a QR appears', linkTooLong: 'Too long for a QR (max about 270 characters)',
