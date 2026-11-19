@@ -28,10 +28,28 @@
 
     <!-- ===== หน้าถ่าย ===== -->
     <main id="shoot" class="view active">
-      <div class="stage" id="stage">
-        <div class="frame meme-frame" id="memeFrame" hidden>
-          <img id="memeNow" alt="">
-          <span class="chip-label" id="memeLabel"></span>
+      <div class="stage duo" id="stage">
+        <!-- ช่องซ้าย: เลือกมีม / ดูท่าที่ต้องโพสตาม -->
+        <div class="frame meme-frame" id="memeFrame">
+          <div class="picker" id="picker">
+            <div class="picker-head">
+              <div>
+                <h2 data-i18n="memeTitle"></h2>
+                <p class="muted small" id="pickHint"></p>
+              </div>
+              <div class="picker-actions">
+                <button class="link" id="clearMemes" data-i18n="clear"></button>
+                <button class="btn dark small" id="donePick" data-i18n="usePick"></button>
+              </div>
+            </div>
+            <div class="pick-grid" id="memeRow"></div>
+          </div>
+          <div class="pose" id="pose" hidden>
+            <img id="memeNow" alt="">
+            <span class="chip-label" id="memeLabel"></span>
+            <button class="change" id="changeMeme" data-i18n="change"></button>
+          </div>
+          <input type="file" id="fileInput" accept="image/*" multiple hidden>
         </div>
         <div class="frame cam-frame">
           <video id="video" autoplay playsinline muted></video>
@@ -53,17 +71,6 @@
         <button class="shutter" id="shutter" aria-label="ถ่ายรูป"><span></span></button>
         <div class="thumbs" id="thumbs"></div>
       </div>
-
-      <!-- มีม (ไม่บังคับ) -->
-      <section class="memes">
-        <div class="memes-head">
-          <h2 data-i18n="memeTitle"></h2>
-          <span class="muted small" data-i18n="memeSub"></span>
-          <button class="link" id="clearMemes" data-i18n="clear" hidden></button>
-        </div>
-        <div class="meme-row" id="memeRow"></div>
-        <input type="file" id="fileInput" accept="image/*" multiple hidden>
-      </section>
     </main>
 
     <!-- ===== หน้าผลลัพธ์ ===== -->

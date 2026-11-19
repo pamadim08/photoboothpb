@@ -36,7 +36,7 @@
   /* ---------------- state ---------------- */
   const state = {
     view: 'shoot', shots: store.get('shots', 3), filter: store.get('filter', 'none'),
-    busy: false, library: [], selected: [], session: [], urls: {}, fileStamp: '', camErr: null
+    busy: false, picking: true, library: [], selected: [], session: [], urls: {}, fileStamp: '', camErr: null
   };
   let lang = store.get('lang', 'th');
   const t = k => I18N[lang][k];
@@ -104,13 +104,17 @@
   }
   $('#openCam').onclick = openCam;
 
-  // ถ่ายภาพ "ไม่กลับด้าน" — พรีวิวเป็นกระจก แต่รูปที่ได้เป็นด้านจริง ครอป 4:3
+  // ถ่ายภาพให้ "เหมือนที่เห็นในจอ" (แบบกระจก) ครอป 4:3
+  // ถ้าอยากได้รูปด้านจริง (ไม่กลับซ้ายขวา) เปลี่ยน MIRROR_PHOTO เป็น false
+  const MIRROR_PHOTO = true;
   function capture() {
     const vw = video.videoWidth, vh = video.videoHeight, r = 4 / 3;
     let sw = vw, sh = vh, sx = 0, sy = 0;
     if (vw / vh > r) { sw = vh * r; sx = (vw - sw) / 2; } else { sh = vw / r; sy = (vh - sh) / 2; }
     const c = document.createElement('canvas'); c.width = 1024; c.height = 768;
-    c.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    const ctx = c.getContext('2d');
+    if (MIRROR_PHOTO) { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
     return c;
   }
 
@@ -122,6 +126,7 @@
     if (state.busy) return;
     state.shots = +b.dataset.v; store.set('shots', state.shots);
     state.selected = state.selected.slice(0, state.shots);
+    if (!state.selected.length) state.picking = true;
     renderShots(); renderMemes(); updatePreview(); tone(660, .06);
   });
 
@@ -192,7 +197,10 @@
       }
       row.appendChild(b);
     });
-    $('#clearMemes').hidden = !state.selected.length;
+    const k = state.selected.length;
+    $('#pickHint').textContent = t('pickHint')(k, state.shots);
+    $('#clearMemes').hidden = !k;
+    $('#donePick').hidden = !k;
   }
   function toggleMeme(id) {
     if (state.busy) return;
@@ -200,9 +208,13 @@
     if (i >= 0) state.selected.splice(i, 1);
     else if (state.selected.length < state.shots) { state.selected.push(id); tone(880 + state.selected.length * 110, .07); }
     else { state.selected.shift(); state.selected.push(id); }
+    // เลือกครบจำนวนช็อตแล้ว → ปิดตัวเลือก โชว์ท่าแรกให้โพสตาม
+    if (state.selected.length === state.shots) state.picking = false;
     renderMemes(); updatePreview();
   }
-  $('#clearMemes').onclick = () => { state.selected = []; renderMemes(); updatePreview(); };
+  $('#clearMemes').onclick = () => { state.selected = []; state.picking = true; renderMemes(); updatePreview(); };
+  $('#donePick').onclick = () => { state.picking = false; updatePreview(); };
+  $('#changeMeme').onclick = () => { if (state.busy) return; state.picking = true; updatePreview(); };
   $('#fileInput').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
   let dragDepth = 0;
   addEventListener('dragenter', e => { if (state.view !== 'shoot' || !e.dataTransfer.types.includes('Files')) return; dragDepth++; $('#drop').classList.add('on'); });
@@ -210,18 +222,18 @@
   addEventListener('dragover', e => e.preventDefault());
   addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; $('#drop').classList.remove('on'); if (state.view === 'shoot') addFiles(e.dataTransfer.files); });
 
-  // แสดงมีมตัวแรกข้างกล้อง (ถ้าเลือกไว้)
+  // ช่องซ้าย: ถ้ามีมีม → โชว์ท่าที่ต้องโพสตาม, ถ้าไม่มี → โชว์ตัวเลือกมีม
   function showMeme(m, i, n) {
-    const duo = !!m;
-    $('#stage').classList.toggle('duo', duo);
-    $('#memeFrame').hidden = !duo;
-    if (!duo) return;
+    $('#pose').hidden = !m;
+    $('#picker').hidden = !!m;
+    $('#changeMeme').hidden = state.busy;
+    if (!m) return;
     if ($('#memeNow').getAttribute('src') !== m.src) $('#memeNow').src = m.src;
     $('#memeLabel').textContent = t('poseOf')(i + 1, n) + (m.label[lang] ? ' · ' + m.label[lang] : '');
   }
   function updatePreview() {
     if (state.busy || state.view !== 'shoot') return;
-    const m = state.library.find(x => x.id === state.selected[0]);
+    const m = state.picking ? null : state.library.find(x => x.id === state.selected[0]);
     showMeme(m, 0, state.shots);
     $('#progress').hidden = true;
   }
