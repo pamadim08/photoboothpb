@@ -40,6 +40,7 @@
   /* ---------------- state ---------------- */
   const state = {
     view: 'shoot', shots: store.get('shots', 3), filter: store.get('filter', 'none'),
+    link: store.get('link', ''), stickers: [], sel: -1,
     timer: store.get('timer', COUNT_TO_DEFAULT), paper: store.get('paper', 'white'), frame: store.get('frame', 'hearts'),
     busy: false, picking: true, library: [], selected: [], session: [], urls: {}, fileStamp: '', camErr: null
   };
@@ -55,6 +56,7 @@
     document.documentElement.lang = lang;
     $$('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     $$('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
+    $$('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
     $$('.lang button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
     if (state.camErr) $('#camMsg').textContent = t(state.camErr);
     if (!$('#dlGif').disabled) $('#dlGif').textContent = t('dlGif');
@@ -142,15 +144,15 @@
     db: null,
     open() {
       return this.db || (this.db = new Promise((res, rej) => {
-        const r = indexedDB.open('betbooth', 1);
-        r.onupgradeneeded = () => r.result.createObjectStore('memes', { keyPath: 'id' });
+        const r = indexedDB.open('betbooth', 2);
+        r.onupgradeneeded = () => { ['memes', 'stickers'].forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); }); };
         r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
       }));
     },
-    async tx(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('memes', mode); const req = fn(tx.objectStore('memes')); tx.oncomplete = () => res(req && req.result); tx.onerror = () => rej(tx.error); }); },
-    all() { return this.tx('readonly', s => s.getAll()); },
-    put(v) { return this.tx('readwrite', s => s.put(v)); },
-    del(id) { return this.tx('readwrite', s => s.delete(id)); }
+    async tx(mode, fn, store = 'memes') { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction(store, mode); const req = fn(tx.objectStore(store)); tx.oncomplete = () => res(req && req.result); tx.onerror = () => rej(tx.error); }); },
+    all(st) { return this.tx('readonly', s => s.getAll(), st); },
+    put(v, st) { return this.tx('readwrite', s => s.put(v), st); },
+    del(id, st) { return this.tx('readwrite', s => s.delete(id), st); }
   };
   async function loadLibrary() {
     state.library.filter(m => m.kind === 'upload').forEach(m => URL.revokeObjectURL(m.src));
@@ -306,15 +308,33 @@
     ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
     ctx.restore();
   }
-  function footer(ctx, W, y, h, pad, k) {
+  function footer(ctx, W, y, h, pad, k, hasQR) {
     ctx.textBaseline = 'middle';
     const dark = state.paper === 'dark';
     ctx.fillStyle = dark ? '#FFFFFF' : INK; ctx.textAlign = 'left';
     ctx.font = `700 ${26 * k}px "Space Grotesk", sans-serif`;
-    ctx.fillText('betbooth', pad, y + h / 2);
-    ctx.fillStyle = dark ? '#CFC8CC' : MUTED; ctx.textAlign = 'right';
+    ctx.fillText('betbooth', pad, y + h / 2 - (hasQR ? 14 * k : 0));
+    ctx.fillStyle = dark ? '#CFC8CC' : MUTED;
     ctx.font = `500 ${18 * k}px "Space Grotesk", sans-serif`;
-    ctx.fillText(today(), W - pad, y + h / 2);
+    if (hasQR) ctx.fillText(today(), pad, y + h / 2 + 16 * k);
+    else { ctx.textAlign = 'right'; ctx.fillText(today(), W - pad, y + h / 2); }
+  }
+
+  /* ---------- QR มุมขวาล่าง (ลิงก์ YouTube / Spotify / ข้อความ) ---------- */
+  let qrCache = { text: null, mod: null };
+  function getQR() {
+    const text = (state.link || '').trim();
+    if (!text) return null;
+    if (qrCache.text !== text) { try { qrCache = { text, mod: makeQR(text) }; } catch (e) { qrCache = { text, mod: null }; } }
+    return qrCache.mod;
+  }
+  function drawQR(ctx, mod, W, y, h, pad, k) {
+    const s = h - 28 * k, x0 = W - pad - s, y0 = y + (h - s) / 2, n = mod.length, q = 2, m = s / (n + q * 2);
+    ctx.save();
+    ctx.fillStyle = '#FFFFFF'; roundRect(ctx, x0, y0, s, s, 10 * k); ctx.fill();   // พื้นขาว + ขอบเงียบ (quiet zone) ให้สแกนติดง่าย
+    ctx.fillStyle = '#141414';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (mod[r][c]) ctx.fillRect(x0 + (c + q) * m, y0 + (r + q) * m, Math.ceil(m), Math.ceil(m));
+    ctx.restore();
   }
   /* ---------- กรอบลายน่ารัก: ลายพื้นหลัง + สติกเกอร์ทับขอบรูป ---------- */
   const FRAME_STYLES = ['none', 'dots', 'gingham', 'hearts', 'stars', 'flowers', 'clouds'];
@@ -397,8 +417,8 @@
     } else drawCover(ctx, row.photo, L.pad, y, L.cw, L.ch, f, r);
   }
   function renderStrip() {
-    const duo = state.session.some(r => r.meme), n = state.session.length;
-    const L = layout(duo, duo ? 1000 : 600, state.frame === 'none' ? 24 : 40, duo ? 12 : 14, state.frame === 'none' ? 80 : 96);
+    const duo = state.session.some(r => r.meme), n = state.session.length, qr = getQR();
+    const L = layout(duo, duo ? 1000 : 600, state.frame === 'none' ? 24 : 40, duo ? 12 : 14, (state.frame === 'none' ? 80 : 96) + (qr ? 56 : 0));
     const H = L.pad + n * L.ch + (n - 1) * L.gap + L.foot;
     const c = document.createElement('canvas'); c.width = L.W; c.height = H;
     const ctx = c.getContext('2d'), f = FILTERS[state.filter];
@@ -406,21 +426,24 @@
     const k = duo ? 1.1 : 1;
     drawFrameBg(ctx, L.W, H, k);
     state.session.forEach((row, i) => drawRow(ctx, L, row, L.pad + i * (L.ch + L.gap), f, 6));
-    footer(ctx, L.W, H - L.foot, L.foot, L.pad, 1);
+    footer(ctx, L.W, H - L.foot, L.foot, L.pad, 1, !!qr);
     drawFrameOver(ctx, L.W, H, k, state.session.slice(1).map((_, i) => L.pad + (i + 1) * (L.ch + L.gap) - L.gap / 2));
+    drawStickers(ctx);
+    if (qr) drawQR(ctx, qr, L.W, H - L.foot, L.foot, L.pad, 1);   // QR อยู่บนสุดเสมอ ไม่ให้สติกเกอร์บัง
     return c;
   }
   function makeGif() {
-    const duo = state.session.some(r => r.meme);
-    const L = layout(duo, duo ? 640 : 480, state.frame === 'none' ? 12 : 22, 8, state.frame === 'none' ? 44 : 54), H = L.pad + L.ch + L.foot;
+    const duo = state.session.some(r => r.meme), qr = getQR();
+    const L = layout(duo, duo ? 640 : 480, state.frame === 'none' ? 12 : 22, 8, (state.frame === 'none' ? 44 : 54) + (qr ? 48 : 0)), H = L.pad + L.ch + L.foot;
     const c = document.createElement('canvas'); c.width = L.W; c.height = H;
     const ctx = c.getContext('2d', { willReadFrequently: true }), f = FILTERS[state.filter], frames = [];
     state.session.forEach(row => {
       ctx.fillStyle = PAPERS[state.paper]; ctx.fillRect(0, 0, L.W, H);
       drawFrameBg(ctx, L.W, H, .6);
       drawRow(ctx, L, row, L.pad, f, 4);
-      footer(ctx, L.W, L.pad + L.ch, L.foot, L.pad, .62);
+      footer(ctx, L.W, L.pad + L.ch, L.foot, L.pad, .62, !!qr);
       drawFrameOver(ctx, L.W, H, .6, []);
+      if (qr) drawQR(ctx, qr, L.W, L.pad + L.ch, L.foot, L.pad, .62);
       frames.push(ctx.getImageData(0, 0, L.W, H).data.slice());
     });
     return encodeGIF(frames, L.W, H, 70);
@@ -430,19 +453,257 @@
      หน้าผลลัพธ์
      ============================================================ */
   function revoke() { Object.values(state.urls).forEach(u => URL.revokeObjectURL(u)); state.urls = {}; }
-  let gifJob = 0;
-  async function refreshOutputs() {
-    revoke();
-    const blob = await new Promise(r => renderStrip().toBlob(r, 'image/png'));
-    state.urls.png = URL.createObjectURL(blob); $('#outStrip').src = state.urls.png;
+  let gifJob = 0, exportTimer = 0;
+  // วาดแถบรูปลงในจอ (แก้ไขสติกเกอร์ได้) — เรียกทุกครั้งที่เปลี่ยนอะไรก็ตาม
+  function liveRender() {
+    if (!state.session.length) return;
+    const c = renderStrip(), v = $('#stripCv');
+    v.width = c.width; v.height = c.height;
+    const ctx = v.getContext('2d');
+    ctx.drawImage(c, 0, 0);
+    drawSelection(ctx);
+  }
+  // GIF ทำช้ากว่า เลยหน่วงไว้จนหยุดแก้ไขสักครู่
+  function scheduleExport() {
+    clearTimeout(exportTimer);
     const job = ++gifJob, btn = $('#dlGif');
     btn.disabled = true; btn.textContent = t('makingGif');
-    setTimeout(() => {
+    exportTimer = setTimeout(() => {
       if (job !== gifJob) return;
-      try { state.urls.gif = URL.createObjectURL(new Blob([makeGif()], { type: 'image/gif' })); btn.disabled = false; btn.textContent = t('dlGif'); }
-      catch (e) { console.error(e); }
-    }, 300);
+      try {
+        if (state.urls.gif) URL.revokeObjectURL(state.urls.gif);
+        state.urls.gif = URL.createObjectURL(new Blob([makeGif()], { type: 'image/gif' }));
+        btn.disabled = false; btn.textContent = t('dlGif');
+      } catch (e) { console.error(e); }
+    }, 400);
   }
+  function refreshOutputs() { liveRender(); scheduleExport(); }
+
+  /* ============================================================
+     สติกเกอร์ตกแต่ง: ในตัว (รูปทรงน่ารัก + อีโมจิ + คำวัยรุ่น) และอัปโหลด PNG เอง
+     รูปที่อัปโหลดจะถูกลบพื้นหลังเรียบๆ ให้อัตโนมัติ และเติมขอบสีขาวรอบตัว
+     ============================================================ */
+  const EMOJI_STICKERS = ['💖', '✨', '🎀', '🌈', '🍓', '😎', '🥺', '🫶', '🦄', '🍒'];
+  const PHRASE_STICKERS = ['ปังมาก', 'เบสตี้', 'ว้าย!', '555+', 'แซ่บ', 'ฟินเว่อร์', 'จุ๊บๆ', 'ตัวมัม', 'ชิลๆ', 'ใจฟู', 'เลิฟเลย', 'บ๊ายบาย',
+    'slay', 'bestie', 'so cute', 'yay!', 'mood', 'iconic', 'xoxo', 'omg'];
+  let builtinItems = [], uploadItems = [], stickerReady = null;
+
+  const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  // ขอบสีขาวรอบรูปทรง (ขยายเงา alpha ออกเป็นวงกลม) — เหมือนสติกเกอร์ไดคัท
+  function withOutline(src, r) {
+    const w = src.width + r * 2, h = src.height + r * 2;
+    const sil = mkCanvas(w, h), sc = sil.getContext('2d');
+    sc.drawImage(src, r, r); sc.globalCompositeOperation = 'source-in'; sc.fillStyle = '#FFFFFF'; sc.fillRect(0, 0, w, h);
+    const out = mkCanvas(w, h), oc = out.getContext('2d');
+    [r, r * .66, r * .33].forEach(ring => {
+      const steps = Math.max(16, Math.round(ring * 3));
+      for (let i = 0; i < steps; i++) { const a = i / steps * Math.PI * 2; oc.drawImage(sil, Math.cos(a) * ring, Math.sin(a) * ring); }
+    });
+    oc.drawImage(sil, 0, 0);
+    oc.drawImage(src, r, r);
+    return out;
+  }
+  function trimTransparent(c) {
+    const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return c;
+    const out = mkCanvas(x1 - x0 + 1, y1 - y0 + 1);
+    out.getContext('2d').drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+    return out;
+  }
+  // ถ้ารูปยังไม่ตัดพื้นหลัง และพื้นหลังเป็นสีเรียบ → ลบออกจากขอบรูปเข้ามา (flood fill)
+  // คืนค่า 'alpha' (มีพื้นโปร่งใสอยู่แล้ว) | 'removed' (ลบพื้นหลังให้แล้ว) | 'kept' (พื้นหลังซับซ้อน คงไว้ทั้งสี่เหลี่ยม)
+  function removeBackground(c) {
+    const w = c.width, h = c.height, ctx = c.getContext('2d'), id = ctx.getImageData(0, 0, w, h), d = id.data;
+    let clear = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 200) clear++;
+    if (clear > w * h * 0.01) return 'alpha';
+    const px = (x, y) => { const i = (y * w + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+    const corner = (cx, cy) => { let r = 0, g = 0, b = 0, n = 0; for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) { const p = px(Math.min(w - 1, Math.max(0, cx + dx)), Math.min(h - 1, Math.max(0, cy + dy))); r += p[0]; g += p[1]; b += p[2]; n++; } return [r / n, g / n, b / n]; };
+    const cs = [corner(0, 0), corner(w - 4, 0), corner(0, h - 4), corner(w - 4, h - 4)];
+    const bg = cs[0], dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+    if (cs.some(k => dist(k, bg) > 40)) return 'kept';          // มุมสีไม่ตรงกัน = พื้นหลังไม่เรียบ
+    const TOL = 46, seen = new Uint8Array(w * h), q = new Int32Array(w * h);
+    let qh = 0, qt = 0;
+    const push = (x, y) => { const k = y * w + x; if (seen[k]) return; if (dist(px(x, y), bg) > TOL) return; seen[k] = 1; q[qt++] = k; };
+    for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+    for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+    while (qh < qt) { const k = q[qh++], x = k % w, y = (k / w) | 0; if (x > 0) push(x - 1, y); if (x < w - 1) push(x + 1, y); if (y > 0) push(x, y - 1); if (y < h - 1) push(x, y + 1); }
+    if (qt < w * h * 0.05) return 'kept';                          // ลบได้น้อยมาก = ไม่ใช่พื้นหลังจริง
+    for (let k = 0; k < seen.length; k++) if (seen[k]) d[k * 4 + 3] = 0;
+    // กัดขอบเข้ามา 1 พิกเซล กันเศษสีพื้นหลังเป็นขอบเทาๆ
+    const edge = [];
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const k = y * w + x; if (!seen[k] && (seen[k - 1] || seen[k + 1] || seen[k - w] || seen[k + w])) edge.push(k); }
+    edge.forEach(k => { d[k * 4 + 3] = 0; });
+    ctx.putImageData(id, 0, 0);
+    return 'removed';
+  }
+  async function processStickerFile(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await loadImg(url);
+      const s = Math.min(1, 560 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = mkCanvas(Math.max(1, Math.round(img.naturalWidth * s)), Math.max(1, Math.round(img.naturalHeight * s)));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const mode = removeBackground(c);
+      const r = Math.round(Math.min(16, Math.max(6, Math.max(c.width, c.height) * .025)));
+      return { cv: withOutline(trimTransparent(c), r), mode };
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  function shapeBitmap(kind, color) {
+    const c = mkCanvas(220, 220), keep = state.paper; state.paper = 'white';
+    sticker(c.getContext('2d'), kind, 110, 110, 170, 0, color, true);
+    state.paper = keep;
+    return withOutline(c, 10);
+  }
+  function emojiBitmap(e) {
+    const c = mkCanvas(200, 200), x = c.getContext('2d');
+    x.font = '150px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(e, 100, 108);
+    return withOutline(trimTransparent(c), 8);
+  }
+  function phraseBitmap(text, color) {
+    const font = '800 96px "IBM Plex Sans Thai","Space Grotesk",sans-serif', m = mkCanvas(10, 10).getContext('2d');
+    m.font = font; const w = Math.ceil(m.measureText(text).width) + 50;
+    const c = mkCanvas(w, 190), x = c.getContext('2d');
+    x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+    x.lineWidth = 16; x.strokeStyle = INK; x.strokeText(text, w / 2, 100);
+    x.fillStyle = color; x.fillText(text, w / 2, 100);
+    return withOutline(trimTransparent(c), 12);
+  }
+  const toItem = (id, cv, extra) => ({ id, cv, w: cv.width, h: cv.height, thumb: cv.toDataURL('image/png'), ...extra });
+  function buildBuiltin() {
+    const items = [];
+    [['heart', FC[0]], ['star', FC[1]], ['sparkle', FC[2]], ['bow', FC[0]], ['flower', FC[1]], ['cloud', FC[2]]]
+      .forEach(([k, col]) => items.push(toItem('shape-' + k, shapeBitmap(k, col))));
+    EMOJI_STICKERS.forEach(e => items.push(toItem('emoji-' + e, emojiBitmap(e))));
+    PHRASE_STICKERS.forEach((p, i) => items.push(toItem('phrase-' + p, phraseBitmap(p, FC[i % FC.length]))));
+    return items;
+  }
+  async function loadUploads() {
+    uploadItems = [];
+    try {
+      for (const r of ((await DB.all('stickers')) || []).sort((a, b) => a.added - b.added)) {
+        const url = URL.createObjectURL(r.blob);
+        try { const img = await loadImg(url), c = mkCanvas(img.naturalWidth, img.naturalHeight); c.getContext('2d').drawImage(img, 0, 0); uploadItems.push(toItem(r.id, c, { upload: true })); }
+        finally { URL.revokeObjectURL(url); }
+      }
+    } catch (e) { console.warn('โหลดสติกเกอร์ที่อัปโหลดไม่ได้', e); }
+  }
+  function ensureStickers() {
+    if (!stickerReady) stickerReady = (async () => {
+      if (document.fonts) { try { await Promise.all([document.fonts.load('800 40px "IBM Plex Sans Thai"'), document.fonts.load('700 40px "Space Grotesk"')]); } catch (e) { /* ไม่เป็นไร */ } }
+      builtinItems = buildBuiltin(); await loadUploads();
+    })();
+    return stickerReady;
+  }
+  function renderStickerGrid() {
+    const g = $('#stickerGrid'); g.innerHTML = '';
+    const up = document.createElement('button'); up.type = 'button'; up.className = 'stk add';
+    up.innerHTML = `<b>+</b><span>PNG</span>`; up.onclick = () => $('#stickerFile').click();
+    g.appendChild(up);
+    uploadItems.concat(builtinItems).forEach(it => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'stk';
+      b.innerHTML = `<img src="${it.thumb}" alt="">`;
+      b.onclick = () => addSticker(it);
+      if (it.upload) {
+        const d = document.createElement('span'); d.className = 'del'; d.textContent = '✕'; d.setAttribute('role', 'button');
+        d.onclick = async e => { e.stopPropagation(); await DB.del(it.id, 'stickers'); await loadUploads(); renderStickerGrid(); };
+        b.appendChild(d);
+      }
+      g.appendChild(b);
+    });
+  }
+  $('#stickerFile').onchange = async e => {
+    const files = [...e.target.files]; e.target.value = '';
+    const png = files.filter(f => f.type === 'image/png'), bad = files.length - png.length;
+    $('#stickerHint').textContent = bad ? t('pngOnly') : '';
+    let removed = 0, kept = 0;
+    for (const f of png) {
+      try {
+        const { cv, mode } = await processStickerFile(f);
+        const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+        await DB.put({ id: 'stk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), blob, added: Date.now() }, 'stickers');
+        if (mode === 'removed') removed++; else if (mode === 'kept') kept++;
+      } catch (err) { console.error(err); }
+    }
+    if (png.length) {
+      await loadUploads(); renderStickerGrid(); tone(1046, .1);
+      $('#stickerHint').textContent = [bad ? t('pngOnly') : '', kept ? t('bgKept') : removed ? t('bgRemoved') : ''].filter(Boolean).join(' · ');
+    }
+  };
+
+  // วาง / ย้าย / ย่อขยาย / หมุน บนแถบรูป
+  const stkH = s => s.w * s.item.h / s.item.w;
+  function addSticker(item) {
+    const v = $('#stripCv'), W = v.width, H = v.height;
+    state.stickers.push({ item, x: W / 2 + (Math.random() - .5) * W * .3, y: H * .3 + Math.random() * H * .35,
+      w: W * (item.w > item.h * 1.4 ? .42 : .26), rot: (Math.random() - .5) * .35 });
+    state.sel = state.stickers.length - 1; tone(1175, .07); refreshOutputs();
+  }
+  function drawStickers(ctx) {
+    state.stickers.forEach(s => {
+      ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+      ctx.shadowColor = 'rgba(20,20,20,.22)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+      ctx.drawImage(s.item.cv, -s.w / 2, -stkH(s) / 2, s.w, stkH(s));
+      ctx.restore();
+    });
+  }
+  function drawSelection(ctx) {
+    const s = state.stickers[state.sel]; if (!s) return;
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+    const w = s.w + 12, h = stkH(s) + 12;
+    ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
+    ctx.strokeStyle = '#141414'; roundRect(ctx, -w / 2, -h / 2, w, h, 10); ctx.stroke();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineDashOffset = 9; ctx.stroke();
+    ctx.restore();
+  }
+  const stripPt = e => { const v = $('#stripCv'), r = v.getBoundingClientRect(); return { x: (e.clientX - r.left) * v.width / r.width, y: (e.clientY - r.top) * v.height / r.height }; };
+  function hitSticker(p) {
+    for (let i = state.stickers.length - 1; i >= 0; i--) {
+      const s = state.stickers[i], dx = p.x - s.x, dy = p.y - s.y, c = Math.cos(s.rot), n = Math.sin(s.rot);
+      const lx = dx * c + dy * n, ly = -dx * n + dy * c;
+      if (Math.abs(lx) <= s.w / 2 && Math.abs(ly) <= stkH(s) / 2) return i;
+    }
+    return -1;
+  }
+  let dragSt = null;
+  $('#stripCv').addEventListener('pointerdown', e => {
+    const p = stripPt(e), i = hitSticker(p);
+    state.sel = i;
+    if (i >= 0) {
+      const s = state.stickers.splice(i, 1)[0]; state.stickers.push(s); state.sel = state.stickers.length - 1;   // ดึงขึ้นหน้าสุด
+      dragSt = { dx: p.x - s.x, dy: p.y - s.y }; e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    liveRender();
+  });
+  $('#stripCv').addEventListener('pointermove', e => {
+    if (!dragSt) return;
+    const p = stripPt(e), s = state.stickers[state.sel], v = $('#stripCv');
+    s.x = Math.max(0, Math.min(v.width, p.x - dragSt.dx)); s.y = Math.max(0, Math.min(v.height, p.y - dragSt.dy));
+    liveRender();
+  });
+  const endDragSt = () => { if (dragSt) { dragSt = null; scheduleExport(); } };
+  $('#stripCv').addEventListener('pointerup', endDragSt); $('#stripCv').addEventListener('pointercancel', endDragSt);
+  function scaleSel(f) { const s = state.stickers[state.sel]; if (!s) return; s.w = Math.max(40, Math.min($('#stripCv').width * 1.2, s.w * f)); refreshOutputs(); }
+  $('#stripCv').addEventListener('wheel', e => {
+    const i = hitSticker(stripPt(e)); if (i < 0 && state.sel < 0) return;
+    e.preventDefault(); if (i >= 0) state.sel = i; scaleSel(e.deltaY < 0 ? 1.08 : 1 / 1.08);
+  }, { passive: false });
+  $('#stBig').onclick = () => scaleSel(1.15); $('#stSmall').onclick = () => scaleSel(1 / 1.15);
+  $('#stRotL').onclick = () => { const s = state.stickers[state.sel]; if (s) { s.rot -= .2; refreshOutputs(); } };
+  $('#stRotR').onclick = () => { const s = state.stickers[state.sel]; if (s) { s.rot += .2; refreshOutputs(); } };
+  function delSticker() { if (state.sel < 0) return; state.stickers.splice(state.sel, 1); state.sel = -1; tone(330, .08); refreshOutputs(); }
+  $('#stDel').onclick = delSticker;
+  addEventListener('keydown', e => {
+    if (state.view !== 'result' || e.target.tagName === 'INPUT') return;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); delSticker(); }
+  });
+
+  // ช่องใส่ลิงก์สำหรับ QR
+  function updateLinkHint() { const txt = (state.link || '').trim(); $('#linkHint').textContent = txt && !getQR() ? t('linkTooLong') : ''; }
+  $('#linkInput').oninput = e => { state.link = e.target.value; store.set('link', state.link); updateLinkHint(); refreshOutputs(); };
   function renderFilters() {
     const box = $('#filters'); box.innerHTML = '';
     Object.keys(FILTERS).forEach(k => {
@@ -453,13 +714,18 @@
     });
   }
   async function openResult() {
-    state.fileStamp = stamp();
+    state.fileStamp = stamp(); state.stickers = []; state.sel = -1;
     if (document.fonts) await document.fonts.ready;
+    $('#linkInput').value = state.link; updateLinkHint(); $('#stickerHint').textContent = '';
     renderFilters(); renderFrames(); renderPapers(); show('result'); tone(784, .15); setTimeout(() => tone(1175, .2), 120);
-    await refreshOutputs();
+    refreshOutputs();
+    ensureStickers().then(renderStickerGrid);
   }
   function download(url, name) { if (!url) return; const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
-  $('#dlPng').onclick = () => download(state.urls.png, `betbooth-${state.fileStamp}.png`);
+  $('#dlPng').onclick = () => {   // สร้างจากสถานะล่าสุดตอนกดเลย จึงตรงกับที่เห็นเสมอ
+    state.sel = -1;
+    renderStrip().toBlob(b => { const u = URL.createObjectURL(b); download(u, `betbooth-${state.fileStamp}.png`); setTimeout(() => URL.revokeObjectURL(u), 4000); liveRender(); }, 'image/png');
+  };
   $('#dlGif').onclick = () => download(state.urls.gif, `betbooth-${state.fileStamp}.gif`);
   function backToShoot() { gifJob++; show('shoot'); $('#thumbs').innerHTML = ''; state.session = []; updatePreview(); }
   $('#retake').onclick = backToShoot;

@@ -78,7 +78,7 @@
     <!-- ===== หน้าผลลัพธ์ ===== -->
     <main id="result" class="view">
       <div class="result">
-        <div class="paper"><img id="outStrip" alt=""></div>
+        <div class="paper"><canvas id="stripCv" aria-label="แถบรูป"></canvas></div>
         <div class="side">
           <h1 data-i18n-html="doneTitle"></h1>
           <p class="muted" data-i18n="doneSub"></p>
@@ -87,6 +87,23 @@
           <div class="filters" id="frames"></div>
           <p class="muted small" data-i18n="paper"></p>
           <div class="papers" id="papers"></div>
+
+          <p class="muted small" data-i18n="stickerLabel"></p>
+          <div class="sticker-grid" id="stickerGrid"></div>
+          <div class="sticker-tools">
+            <button class="mini" id="stSmall" aria-label="ย่อ">−</button>
+            <button class="mini" id="stBig" aria-label="ขยาย">+</button>
+            <button class="mini" id="stRotL" aria-label="หมุนซ้าย">↺</button>
+            <button class="mini" id="stRotR" aria-label="หมุนขวา">↻</button>
+            <button class="mini wide" id="stDel" data-i18n="stDel"></button>
+            <span class="muted small" data-i18n="stickerHint"></span>
+          </div>
+          <p class="muted small" id="stickerHint"></p>
+          <input type="file" id="stickerFile" accept="image/png" multiple hidden>
+
+          <p class="muted small" data-i18n="linkLabel"></p>
+          <input class="text-input" id="linkInput" maxlength="260" autocomplete="off" spellcheck="false" data-i18n-ph="linkPh">
+          <p class="muted small" id="linkHint"></p>
           <button class="btn dark" id="dlPng" data-i18n="dlPng"></button>
           <button class="btn line" id="dlGif" disabled data-i18n="makingGif"></button>
           <button class="btn line" id="retake" data-i18n="retake"></button>
@@ -102,6 +119,7 @@
   <script src="memes/list.js" onerror="window.BOOTH_MEME_FILES=window.BOOTH_MEME_FILES||[]"></script>
   <script src="js/poses.js"></script>
   <script src="js/gif.js"></script>
+  <script src="js/qr.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/app.js"></script>
 </body>
