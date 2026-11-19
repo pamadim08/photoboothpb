@@ -6,8 +6,8 @@
   'use strict';
 
   /* ---------------- ตั้งค่าที่แก้ได้ ---------------- */
-  const COUNT_TO = 3;            // นับถึงเลขอะไร (1 2 3)
-  const COUNT_MS = 800;          // แต่ละเลขค้างกี่มิลลิวินาที
+  const COUNT_TO_DEFAULT = 3;            // นับถึงเลขอะไร (1 2 3)
+  const COUNT_MS = 1000;          // แต่ละเลขค้างกี่มิลลิวินาที
   const IDLE_BACK_SECONDS = 90;  // หน้าผลลัพธ์: ไม่มีใครแตะกี่วินาทีแล้วกลับหน้าถ่าย
   const FILTERS = {
     none: 'none',
@@ -17,7 +17,11 @@
     mono: 'grayscale(1) contrast(1.1)',
     cool: 'saturate(1.1) hue-rotate(-12deg) brightness(1.05)'
   };
-  const PAPER = '#FFFFFF', INK = '#141414', MUTED = '#6B6B6B';
+  const PAPERS = {               // สีกรอบแถบรูป (เพิ่มสีเองได้)
+    white: '#FFFFFF', cream: '#FBF5EC', pink: '#FFD9E6', butter: '#FFF1C4',
+    mint: '#D9F3E6', sky: '#DCEBFF', lilac: '#E7DEFF', dark: '#1F1D1F'
+  };
+  const INK = '#141414', MUTED = '#6B6B6B';
 
   /* ---------------- helpers ---------------- */
   const $ = s => document.querySelector(s);
@@ -36,6 +40,7 @@
   /* ---------------- state ---------------- */
   const state = {
     view: 'shoot', shots: store.get('shots', 3), filter: store.get('filter', 'none'),
+    timer: store.get('timer', COUNT_TO_DEFAULT), paper: store.get('paper', 'white'),
     busy: false, picking: true, library: [], selected: [], session: [], urls: {}, fileStamp: '', camErr: null
   };
   let lang = store.get('lang', 'th');
@@ -267,7 +272,7 @@
         $('#progress').textContent = `${i + 1} / ${state.shots}`;
         showMeme(memes[i], i, state.shots);
         await sleep(i === 0 ? 200 : 500);
-        for (let n = 1; n <= COUNT_TO; n++) { popCount(n); tone(n === COUNT_TO ? 1046 : 784); await sleep(COUNT_MS); }
+        for (let n = 1; n <= state.timer; n++) { popCount(n); tone(n === state.timer ? 1046 : 784); await sleep(COUNT_MS); }
         countEl.textContent = '';
         shutterSound(); flash();
         const photo = capture();
@@ -303,10 +308,11 @@
   }
   function footer(ctx, W, y, h, pad, k) {
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = INK; ctx.textAlign = 'left';
+    const dark = state.paper === 'dark';
+    ctx.fillStyle = dark ? '#FFFFFF' : INK; ctx.textAlign = 'left';
     ctx.font = `700 ${26 * k}px "Space Grotesk", sans-serif`;
     ctx.fillText('betbooth', pad, y + h / 2);
-    ctx.fillStyle = MUTED; ctx.textAlign = 'right';
+    ctx.fillStyle = dark ? '#CFC8CC' : MUTED; ctx.textAlign = 'right';
     ctx.font = `500 ${18 * k}px "Space Grotesk", sans-serif`;
     ctx.fillText(today(), W - pad, y + h / 2);
   }
@@ -327,7 +333,7 @@
     const H = L.pad + n * L.ch + (n - 1) * L.gap + L.foot;
     const c = document.createElement('canvas'); c.width = L.W; c.height = H;
     const ctx = c.getContext('2d'), f = FILTERS[state.filter];
-    ctx.fillStyle = PAPER; ctx.fillRect(0, 0, L.W, H);
+    ctx.fillStyle = PAPERS[state.paper]; ctx.fillRect(0, 0, L.W, H);
     state.session.forEach((row, i) => drawRow(ctx, L, row, L.pad + i * (L.ch + L.gap), f, 6));
     footer(ctx, L.W, H - L.foot, L.foot, L.pad, 1);
     return c;
@@ -338,7 +344,7 @@
     const c = document.createElement('canvas'); c.width = L.W; c.height = H;
     const ctx = c.getContext('2d', { willReadFrequently: true }), f = FILTERS[state.filter], frames = [];
     state.session.forEach(row => {
-      ctx.fillStyle = PAPER; ctx.fillRect(0, 0, L.W, H);
+      ctx.fillStyle = PAPERS[state.paper]; ctx.fillRect(0, 0, L.W, H);
       drawRow(ctx, L, row, L.pad, f, 4);
       footer(ctx, L.W, L.pad + L.ch, L.foot, L.pad, .62);
       frames.push(ctx.getImageData(0, 0, L.W, H).data.slice());
@@ -375,7 +381,7 @@
   async function openResult() {
     state.fileStamp = stamp();
     if (document.fonts) await document.fonts.ready;
-    renderFilters(); show('result'); tone(784, .15); setTimeout(() => tone(1175, .2), 120);
+    renderFilters(); renderPapers(); show('result'); tone(784, .15); setTimeout(() => tone(1175, .2), 120);
     await refreshOutputs();
   }
   function download(url, name) { if (!url) return; const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
@@ -390,7 +396,24 @@
     if (left === 0) backToShoot();
   }, 500);
 
+  /* ---------------- วินาทีนับถอยหลัง + สีกรอบ ---------------- */
+  function renderTimer() { $$('#optTimer button').forEach(b => b.classList.toggle('on', +b.dataset.v === state.timer)); }
+  $$('#optTimer button').forEach(b => b.onclick = () => {
+    if (state.busy) return;
+    state.timer = +b.dataset.v; store.set('timer', state.timer); renderTimer(); tone(660, .06);
+  });
+  function renderPapers() {
+    const box = $('#papers'); box.innerHTML = '';
+    Object.entries(PAPERS).forEach(([k, c]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', k);
+      b.classList.toggle('on', k === state.paper);
+      b.onclick = () => { state.paper = k; store.set('paper', k); renderPapers(); refreshOutputs(); tone(988, .05); };
+      box.appendChild(b);
+    });
+  }
+
   /* ---------------- เริ่ม ---------------- */
+  renderTimer();
   renderShots();
   applyLang();
   loadLibrary();
